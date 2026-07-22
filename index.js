@@ -97,9 +97,8 @@ function authenticate(req, res, next) {
 // policies in the reference design, since MySQL has no native RLS.
 const ROLE_PERMS = {
   admin: ["deals:write", "deals:delete", "leads:write", "studio:write", "calendar:write"],
-  manager: ["deals:write", "deals:delete", "leads:write", "studio:write", "calendar:write"],
-  rep: ["deals:write", "leads:write", "calendar:write"],
-  analyst: [], // read-only across the board
+  lead_sales: ["deals:write", "deals:delete", "leads:write", "studio:write", "calendar:write"],
+  sales: ["deals:write", "leads:write", "calendar:write"],
 };
 function requirePermission(perm) {
   return (req, res, next) => {
@@ -139,7 +138,7 @@ app.post("/api/leads/intake", async (req, res) => {
     // ponytail: no assignment_rules matching (region/criteria) — every intake
     // lead just falls to the first active rep, so it's always convertible
     // (deals.owner_id is NOT NULL). Real rule matching if routing matters.
-    const [[fallbackRep]] = await conn.query("SELECT id FROM users WHERE role='rep' AND is_active=1 ORDER BY name LIMIT 1");
+    const [[fallbackRep]] = await conn.query("SELECT id FROM users WHERE role='sales' AND is_active=1 ORDER BY name LIMIT 1");
     const id = crypto.randomUUID();
     await conn.query(
       "INSERT INTO leads (id, company_id, full_name, email, country, source, score, tier, assignee_id) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -264,7 +263,7 @@ app.get("/api/owners", async (_req, res) => {
 
 app.get("/api/deals", async (req, res) => {
   // Reps see only their own deals; admin/manager/analyst see the whole board.
-  const scoped = req.user.role === "rep";
+  const scoped = req.user.role === "sales";
   const [rows] = await pool.query(
     `${DEAL_SELECT} ${scoped ? "WHERE d.owner_id=?" : ""} ORDER BY d.created_at`,
     scoped ? [req.user.id] : []
@@ -340,7 +339,7 @@ app.patch("/api/deals/:id", requirePermission("deals:write"), async (req, res) =
     vals.push(req.params.id);
     // Row-level scope: a Rep may only update deals they own — the app-code
     // equivalent of the reference design's Postgres RLS policy.
-    const scoped = req.user.role === "rep";
+    const scoped = req.user.role === "sales";
     let sql = `UPDATE deals SET ${sets.join(", ")} WHERE id=?`;
     if (scoped) { sql += " AND owner_id=?"; vals.push(req.user.id); }
     const [result] = await conn.query(sql, vals);
@@ -393,7 +392,7 @@ app.post("/api/deals/:id/notes", requirePermission("deals:write"), async (req, r
 // ---- leads ----
 
 app.get("/api/leads", async (req, res) => {
-  const scoped = req.user.role === "rep";
+  const scoped = req.user.role === "sales";
   const [rows] = await pool.query(`
     SELECT l.id, l.full_name AS name, l.title, c.name AS company, l.country, l.source, l.score,
            l.assignee_id, ar.name AS rule_name,
@@ -419,7 +418,7 @@ app.post("/api/leads/:id/convert", requirePermission("leads:write"), async (req,
     await conn.beginTransaction();
     const [[lead]] = await conn.query("SELECT * FROM leads WHERE id=?", [req.params.id]);
     if (!lead) { await conn.rollback(); return res.status(404).json({ error: "lead not found" }); }
-    if (req.user.role === "rep" && lead.assignee_id !== req.user.id) {
+    if (req.user.role === "sales" && lead.assignee_id !== req.user.id) {
       await conn.rollback();
       return res.status(403).json({ error: "forbidden_row" });
     }
@@ -454,7 +453,7 @@ app.post("/api/leads/:id/convert", requirePermission("leads:write"), async (req,
 });
 
 app.post("/api/leads/:id/disqualify", requirePermission("leads:write"), async (req, res) => {
-  const scoped = req.user.role === "rep";
+  const scoped = req.user.role === "sales";
   const [result] = await pool.query(
     `UPDATE leads SET status='disqualified' WHERE id=? ${scoped ? "AND assignee_id=?" : ""}`,
     scoped ? [req.params.id, req.user.id] : [req.params.id]

@@ -119,7 +119,7 @@ export const openapiSpec = {
         responses: { 200: { description: "updated Deal" }, 400: err("nothing to update"), 403: err("forbidden_row — Rep doesn't own this deal"), 404: err("deal not found") },
       },
       delete: {
-        tags: ["Deals"], summary: "Delete a deal (admin/manager only)", security: bearer,
+        tags: ["Deals"], summary: "Delete a deal (admin/lead sales only)", security: bearer,
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         responses: { 204: { description: "deleted" }, 409: err("still referenced by a converted lead or calendar event") },
       },
@@ -155,14 +155,14 @@ export const openapiSpec = {
     "/api/custom-fields": {
       get: { tags: ["Studio — Custom Fields"], summary: "List custom field definitions", security: bearer, responses: { 200: { description: "array of field defs" } } },
       post: {
-        tags: ["Studio — Custom Fields"], summary: "Create a custom field (admin/manager only)", security: bearer,
+        tags: ["Studio — Custom Fields"], summary: "Create a custom field (admin/lead sales only)", security: bearer,
         requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["label", "type"], properties: { label: { type: "string" }, type: { type: "string", enum: ["Text", "Number", "Date", "Selection", "Checkbox", "Currency", "Phone"] } } } } } },
         responses: { 200: { description: "created field def" } },
       },
     },
     "/api/custom-fields/{id}": {
       delete: {
-        tags: ["Studio — Custom Fields"], summary: "Delete a custom field definition (admin/manager only)", security: bearer,
+        tags: ["Studio — Custom Fields"], summary: "Delete a custom field definition (admin/lead sales only)", security: bearer,
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         responses: { 204: { description: "deleted" } },
       },
@@ -181,7 +181,7 @@ export const openapiSpec = {
     "/api/automation-rules": {
       get: { tags: ["Studio — Automations"], summary: "List automation rules", security: bearer, responses: { 200: { description: "array of rules" } } },
       post: {
-        tags: ["Studio — Automations"], summary: "Create an automation rule (admin/manager only)", security: bearer,
+        tags: ["Studio — Automations"], summary: "Create an automation rule (admin/lead sales only)", security: bearer,
         requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["field", "op", "value", "action", "icon"], properties: {
           field: { type: "string" }, op: { type: "string" }, value: { type: "string" }, action: { type: "string" }, icon: { type: "string" },
         } } } } },
@@ -190,13 +190,13 @@ export const openapiSpec = {
     },
     "/api/automation-rules/{id}": {
       patch: {
-        tags: ["Studio — Automations"], summary: "Enable/disable a rule (admin/manager only)", security: bearer,
+        tags: ["Studio — Automations"], summary: "Enable/disable a rule (admin/lead sales only)", security: bearer,
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         requestBody: { content: { "application/json": { schema: { type: "object", properties: { enabled: { type: "boolean" } } } } } },
         responses: { 204: { description: "updated" } },
       },
       delete: {
-        tags: ["Studio — Automations"], summary: "Delete a rule (admin/manager only)", security: bearer,
+        tags: ["Studio — Automations"], summary: "Delete a rule (admin/lead sales only)", security: bearer,
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         responses: { 204: { description: "deleted" } },
       },

@@ -185,7 +185,7 @@ app.get("/api/google/callback", async (req, res) => {
     "UPDATE users SET google_access_token=?, google_refresh_token=COALESCE(?, google_refresh_token), google_token_expiry=? WHERE id=?",
     [tok.access_token, tok.refresh_token || null, expiry, uid]
   );
-  res.redirect("http://localhost:5183/#calendar?google=connected");
+  res.redirect(`${process.env.FRONTEND_URL || "http://localhost:5183"}/#calendar?google=connected`);
 });
 
 // Everything under /api/* from here down requires a valid token.

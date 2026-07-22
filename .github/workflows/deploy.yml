@@ -14,6 +14,7 @@ jobs:
           username: ${{ secrets.DEPLOY_SSH_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
+            set -e
             cat > /home/crm/crm_backend/.env <<'ENVEOF'
             DB_HOST=localhost
             DB_USER=${{ secrets.DB_USER }}

@@ -45,7 +45,7 @@ export const openapiSpec = {
   tags: [
     { name: "Auth" }, { name: "Leads" }, { name: "Google Calendar" }, { name: "Owners" },
     { name: "Deals" }, { name: "Studio — Custom Fields" }, { name: "Studio — Automations" },
-    { name: "Dashboard" }, { name: "Calendar" },
+    { name: "Dashboard" }, { name: "Calendar" }, { name: "Billing" },
   ],
   paths: {
     "/health": {
@@ -56,6 +56,41 @@ export const openapiSpec = {
         tags: ["Auth"], summary: "Log in", security: [],
         requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email", "password"], properties: { email: { type: "string" }, password: { type: "string" } } } } } },
         responses: { 200: { description: "JWT + user profile" }, 401: err("invalid_credentials") },
+      },
+    },
+    "/api/auth/signup": {
+      post: {
+        tags: ["Auth"], summary: "Step 1/2 — stage a signup and email a verification OTP", security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["name", "email", "password"], properties: { name: { type: "string" }, email: { type: "string" }, password: { type: "string", minLength: 8 } } } } } },
+        responses: { 200: { description: "OTP sent" }, 400: err("validation_error"), 409: err("email_taken") },
+      },
+    },
+    "/api/auth/signup/verify-otp": {
+      post: {
+        tags: ["Auth"], summary: "Step 2/2 — verify the OTP, create the account (role defaults to sales), and log in", security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email", "otp"], properties: { email: { type: "string" }, otp: { type: "string" } } } } } },
+        responses: { 201: { description: "JWT + user profile" }, 400: err("invalid_or_expired_otp"), 409: err("email_taken") },
+      },
+    },
+    "/api/auth/forgot-password": {
+      post: {
+        tags: ["Auth"], summary: "Request a password-reset OTP by email", security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email"], properties: { email: { type: "string" } } } } } },
+        responses: { 200: { description: "OTP sent" }, 404: err("email_not_registered") },
+      },
+    },
+    "/api/auth/verify-otp": {
+      post: {
+        tags: ["Auth"], summary: "Verify the 6-digit OTP, get a short-lived reset token", security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["email", "otp"], properties: { email: { type: "string" }, otp: { type: "string" } } } } } },
+        responses: { 200: { description: "{ resetToken }" }, 400: err("invalid_or_expired_otp") },
+      },
+    },
+    "/api/auth/reset-password": {
+      post: {
+        tags: ["Auth"], summary: "Set a new password using a verified reset token", security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["resetToken", "password"], properties: { resetToken: { type: "string" }, password: { type: "string", minLength: 8 } } } } } },
+        responses: { 200: { description: "Password updated" }, 401: err("invalid_or_expired_reset_token") },
       },
     },
     "/api/auth/me": {
@@ -223,6 +258,18 @@ export const openapiSpec = {
         tags: ["Calendar"], summary: "Delete an event (also deleted from Google Calendar if it was synced)", security: bearer,
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         responses: { 204: { description: "deleted" } },
+      },
+    },
+    "/api/plans": {
+      get: {
+        tags: ["Billing"], summary: "Public pricing — Plus/Pro/Custom, monthly + yearly, feature flags. Powers the landing page.", security: [],
+        responses: { 200: { description: "array of { key, name, price_monthly_cents, price_yearly_cents, seat_limit, features }" } },
+      },
+    },
+    "/api/org/plan": {
+      get: {
+        tags: ["Billing"], summary: "The current org's active subscription + which of the 7 nav screens its plan unlocks", security: bearer,
+        responses: { 200: { description: "{ key, name, billing_cycle, status, features }" }, 404: err("no_subscription") },
       },
     },
   },

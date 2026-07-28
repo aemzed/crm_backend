@@ -68,27 +68,27 @@ const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const OTP_MAX_ATTEMPTS = 5;
 const RESET_TOKEN_TTL = "10m";
 
-// SMTP is optional in dev — with no host configured, the OTP is logged instead
-// of emailed so the flow is testable without real mail credentials.
-const mailer = process.env.SMTP_HOST
-  ? nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || 587,
-      secure: Number(process.env.SMTP_PORT) === 465,
-      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
-    })
-  : null;
-
+// SMTP lives in `platform_settings` (one row), editable from the Platform
+// Console — not env vars, so a credential change takes effect on the very
+// next email, no redeploy. With no host configured, the OTP is logged
+// instead so the flow is testable without any mail setup at all.
 async function sendOtpEmail(to, otp, purpose = "reset") {
   const copy = purpose === "signup"
     ? { subject: "Verify your email for Flowdesk", label: "verification", body: "Your email verification code" }
     : { subject: "Your Flowdesk password reset code", label: "password reset", body: "Your password reset code" };
-  if (!mailer) {
+  const [[s]] = await pool.query("SELECT smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from FROM platform_settings WHERE id=1");
+  if (!s?.smtp_host) {
     console.log(`[dev] ${copy.label} OTP for ${to}: ${otp}`);
     return;
   }
+  const mailer = nodemailer.createTransport({
+    host: s.smtp_host,
+    port: s.smtp_port || 587,
+    secure: s.smtp_port === 465,
+    auth: s.smtp_user ? { user: s.smtp_user, pass: s.smtp_pass } : undefined,
+  });
   await mailer.sendMail({
-    from: process.env.SMTP_FROM || "Flowdesk <no-reply@flowdesk.io>",
+    from: s.smtp_from || `Flowdesk <${s.smtp_user || "no-reply@flowdesk.io"}>`,
     to,
     subject: copy.subject,
     text: `${copy.body} is ${otp}. It expires in 10 minutes. If you didn't request this, you can ignore this email.`,
@@ -449,6 +449,23 @@ app.get("/api/platform/invoices", requirePlatform, async (_req, res) => {
 app.get("/api/platform/plans", requirePlatform, async (_req, res) => {
   const [rows] = await pool.query("SELECT key_name AS `key`, name FROM subscription_plans WHERE is_active=1 ORDER BY price_monthly_cents IS NULL, price_monthly_cents");
   res.json(rows);
+});
+
+// SMTP config for OTP emails. The password is write-only — GET reports only
+// whether one is set (same pattern as google_refresh_token IS NOT NULL elsewhere).
+app.get("/api/platform/settings", requirePlatform, async (_req, res) => {
+  const [[s]] = await pool.query("SELECT smtp_host, smtp_port, smtp_user, smtp_from, smtp_pass IS NOT NULL AND smtp_pass != '' AS has_password FROM platform_settings WHERE id=1");
+  res.json({ ...s, has_password: !!s.has_password });
+});
+
+app.patch("/api/platform/settings", requirePlatform, async (req, res) => {
+  const { smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from } = req.body;
+  const sets = ["smtp_host=?", "smtp_port=?", "smtp_user=?", "smtp_from=?"];
+  const vals = [smtp_host || null, smtp_port || 587, smtp_user || null, smtp_from || null];
+  // Blank password field means "leave it as is" — only overwrite when a new value is actually typed.
+  if (smtp_pass) { sets.push("smtp_pass=?"); vals.push(smtp_pass); }
+  await pool.query(`UPDATE platform_settings SET ${sets.join(", ")} WHERE id=1`, vals);
+  res.status(204).end();
 });
 
 // ---- helpers ----
